@@ -4,17 +4,24 @@
 
 extern FILE *yyin;
 extern int yylineno;
+extern int previous_token_line;
 extern char *yytext;
 int yylex(void);
+const char *keyword_spelling(const char *token_name);
 void yyerror(const char *s);
 %}
+
+%define parse.error custom
+%define parse.lac full
 
 %token PROGRAM BASLA BITIR DEGISKEN
 %token TIP_SAYI TIP_ONDALIK TIP_YAZI
 %token EYER ISE DEGILSE SON_EYER
 %token DONGU YAP SON_DONGU
-%token IDENTIFIER INT_CONST FLOAT_CONST CHAR_CONST STRING_CONST
-%token EQ NEQ LE GE LAND LOR
+%token IDENTIFIER "identifier"
+%token INT_CONST "integer literal" FLOAT_CONST "decimal literal"
+%token CHAR_CONST "character literal" STRING_CONST "string literal"
+%token EQ "'=='" NEQ "'!='" LE "'<='" GE "'>='" LAND "'&&'" LOR "'||'"
 
 /* Operator Oncelikleri (Asagidan yukariya dogru oncelik artar) */
 %left LOR
@@ -102,8 +109,47 @@ expression:
 
 %%
 
+static int yyreport_syntax_error(const yypcontext_t *context) {
+    yysymbol_kind_t expected[YYNTOKENS];
+    int count = yypcontext_expected_tokens(context, expected, YYNTOKENS);
+    if (count < 0)
+        return count;
+
+    fprintf(stderr, "Syntax error at line %d: unexpected ", yylineno);
+    if (yypcontext_token(context) == YYSYMBOL_YYEOF) {
+        fputs("end of file", stderr);
+        /* At EOF, show the required closing keyword before any optional statement. */
+        for (int i = 0; i < count; i++) {
+            if (expected[i] == YYSYMBOL_BITIR || expected[i] == YYSYMBOL_SON_EYER
+                || expected[i] == YYSYMBOL_SON_DONGU) {
+                expected[0] = expected[i];
+                count = 1;
+                break;
+            }
+        }
+    } else {
+        fprintf(stderr, "'%s'", yytext);
+    }
+
+    for (int i = 0; i < count; i++) {
+        const char *name = yysymbol_name(expected[i]);
+        const char *spelling = keyword_spelling(name);
+        fputs(i == 0 ? "; expected " : " or ", stderr);
+        if (spelling)
+            fprintf(stderr, "'%s'", spelling);
+        else
+            fputs(name, stderr);
+    }
+
+    if (count == 1 && expected[0] == YYTRANSLATE(';')
+        && previous_token_line < yylineno)
+        fprintf(stderr, " (check line %d)", previous_token_line);
+    fputc('\n', stderr);
+    return 0;
+}
+
 void yyerror(const char *s) {
-    fprintf(stderr, "Syntax error at line %d: unexpected '%s'\n", yylineno, yytext);
+    fprintf(stderr, "Parser error at line %d: %s\n", yylineno, s);
 }
 
 int main(int argc, char **argv) {

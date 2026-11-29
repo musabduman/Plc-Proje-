@@ -4,30 +4,46 @@
 #include "y.tab.h"
 #include "anahtar_kelimeler.h"
 
+#define YY_DECL static int scan_token(void)
+
+int previous_token_line = 1;
+
 /* Anahtar kelime -> Token eslestirme tablosu */
 typedef struct {
     const char *kelime;
     int token;
+    const char *token_name;
 } Keyword;
 
-static Keyword keywords[] = {
-    {KELIME_PROGRAM,   PROGRAM},   {KELIME_BASLA,     BASLA},
-    {KELIME_BITIR,     BITIR},     {KELIME_DEGISKEN,  DEGISKEN},
-    {KELIME_SAYI,      TIP_SAYI},  {KELIME_ONDALIK,   TIP_ONDALIK},
-    {KELIME_YAZI,      TIP_YAZI},  {KELIME_EYER,      EYER},
-    {KELIME_ISE,       ISE},       {KELIME_DEGILSE,   DEGILSE},
-    {KELIME_SON_EYER,  SON_EYER},  {KELIME_DONGU,     DONGU},
-    {KELIME_YAP,       YAP},       {KELIME_SON_DONGU, SON_DONGU}
+#define KEYWORD(spelling, token) {spelling, token, #token}
+static const Keyword keywords[] = {
+    KEYWORD(KELIME_PROGRAM, PROGRAM),   KEYWORD(KELIME_BASLA, BASLA),
+    KEYWORD(KELIME_BITIR, BITIR),       KEYWORD(KELIME_DEGISKEN, DEGISKEN),
+    KEYWORD(KELIME_SAYI, TIP_SAYI),     KEYWORD(KELIME_ONDALIK, TIP_ONDALIK),
+    KEYWORD(KELIME_YAZI, TIP_YAZI),     KEYWORD(KELIME_EYER, EYER),
+    KEYWORD(KELIME_ISE, ISE),           KEYWORD(KELIME_DEGILSE, DEGILSE),
+    KEYWORD(KELIME_SON_EYER, SON_EYER), KEYWORD(KELIME_DONGU, DONGU),
+    KEYWORD(KELIME_YAP, YAP),           KEYWORD(KELIME_SON_DONGU, SON_DONGU)
 };
+#undef KEYWORD
+
+static const size_t keyword_count = sizeof(keywords) / sizeof(keywords[0]);
 
 /* Gelen kelimenin anahtar kelime mi yoksa degisken adi mi oldugunu bulur */
-int check_keyword(const char *s) {
-    int count = sizeof(keywords) / sizeof(keywords[0]);
-    for (int i = 0; i < count; i++) {
+static int check_keyword(const char *s) {
+    for (size_t i = 0; i < keyword_count; i++) {
         if (strcmp(s, keywords[i].kelime) == 0)
             return keywords[i].token;
     }
     return IDENTIFIER;
+}
+
+const char *keyword_spelling(const char *token_name) {
+    for (size_t i = 0; i < keyword_count; i++) {
+        if (strcmp(token_name, keywords[i].token_name) == 0)
+            return keywords[i].kelime;
+    }
+    return NULL;
 }
 %}
 
@@ -56,3 +72,8 @@ int check_keyword(const char *s) {
 "||"                    { return LOR; }
 
 %%
+
+int yylex(void) {
+    previous_token_line = yylineno;
+    return scan_token();
+}
